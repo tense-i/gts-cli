@@ -6,6 +6,7 @@ from pydantic import SecretStr
 
 from kimi_cli.config import LLMModel, LLMModelCapability, LLMProvider
 from kimi_cli.constant import USER_AGENT
+from kimi_cli.model_info import detect_model_context_size
 
 
 class LLM(NamedTuple):
@@ -64,7 +65,7 @@ def augment_provider_with_env_vars(provider: LLMProvider, model: LLMModel) -> di
     return applied
 
 
-def create_llm(
+async def create_llm(
     provider: LLMProvider,
     model: LLMModel,
     *,
@@ -118,8 +119,16 @@ def create_llm(
                 ),
             )
 
+    # 智能检测模型上下文大小
+    max_context_size = await detect_model_context_size(
+        model=model.model,
+        base_url=provider.base_url if provider.base_url else None,
+        api_key=provider.api_key.get_secret_value() if provider.api_key else None,
+        configured_size=model.max_context_size,
+    )
+
     return LLM(
         chat_provider=chat_provider,
-        max_context_size=model.max_context_size,
+        max_context_size=max_context_size,
         capabilities=model.capabilities or set(),
     )

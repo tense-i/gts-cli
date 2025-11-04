@@ -77,7 +77,7 @@ class KimiCLI:
         else:
             logger.info("Using LLM provider: {provider}", provider=provider)
             logger.info("Using LLM model: {model}", model=model)
-            llm = create_llm(provider, model, stream=stream, session_id=session.id)
+            llm = await create_llm(provider, model, stream=stream, session_id=session.id)
 
         runtime = await Runtime.create(config, llm, session, yolo)
 

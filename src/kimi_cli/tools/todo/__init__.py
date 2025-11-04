@@ -1,13 +1,23 @@
+import uuid
 from pathlib import Path
 from typing import Literal, override
 
 from kosong.tooling import CallableTool2, ToolOk, ToolReturnType
 from pydantic import BaseModel, Field
 
+from kimi_cli.soul import wire_send
+from kimi_cli.wire.message import Task, TaskListUpdate, TaskStatus
+
+from .update_task import UpdateTaskStatus
+
+__all__ = ["SetTodoList", "UpdateTaskStatus"]
+
 
 class Todo(BaseModel):
     title: str = Field(description="The title of the todo", min_length=1)
-    status: Literal["Pending", "In Progress", "Done"] = Field(description="The status of the todo")
+    status: Literal["pending", "in_progress", "completed"] = Field(
+        description="The status of the todo: pending (not started), in_progress (currently working), completed (finished)"
+    )
 
 
 class Params(BaseModel):
@@ -21,7 +31,32 @@ class SetTodoList(CallableTool2[Params]):
 
     @override
     async def __call__(self, params: Params) -> ToolReturnType:
-        rendered = ""
+        # 状态映射：将工具参数状态转换为TaskStatus枚举
+        status_mapping = {
+            "pending": TaskStatus.PENDING,
+            "in_progress": TaskStatus.IN_PROGRESS,
+            "completed": TaskStatus.COMPLETED,
+        }
+
+
+        # 生成任务列表
+        tasks = []
         for todo in params.todos:
-            rendered += f"- {todo.title} [{todo.status}]\n"
+            task = Task(
+                id=f"task_{uuid.uuid4().hex[:8]}",
+                title=todo.title,
+                description="",  # 当前版本没有description字段
+                status=status_mapping[todo.status],
+                parent_id=None,
+            )
+            tasks.append(task)
+
+        # 发送到 Wire，让 UI 能接收
+        wire_send(TaskListUpdate(tasks=tasks))
+
+        # 原有的文本输出（给 LLM 看），包含 task_id
+        rendered = ""
+        for task in tasks:
+            rendered += f"- [{task.id}] {task.title} [{task.status.value}]\n"
+
         return ToolOk(output=rendered)

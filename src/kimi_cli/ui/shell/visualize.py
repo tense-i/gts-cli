@@ -8,6 +8,7 @@ from kimi_cli.soul import StatusSnapshot
 from kimi_cli.ui.shell.console import console
 from kimi_cli.ui.shell.keyboard import listen_for_keyboard
 from kimi_cli.ui.shell.liveview import StepLiveView, StepLiveViewWithMarkdown
+from kimi_cli.ui.shell.taskpanel import TaskPanel
 from kimi_cli.wire import WireUISide
 from kimi_cli.wire.message import (
     ApprovalRequest,
@@ -16,6 +17,8 @@ from kimi_cli.wire.message import (
     StatusUpdate,
     StepBegin,
     StepInterrupted,
+    TaskListUpdate,
+    TaskStatusUpdate,
 )
 
 
@@ -54,6 +57,7 @@ async def visualize(
     """
 
     latest_status = initial_status
+    task_panel = TaskPanel()  # 创建任务面板实例
 
     # expect a StepBegin
     assert isinstance(await wire.receive(), StepBegin)
@@ -97,6 +101,14 @@ async def visualize(
                         case StatusUpdate(status=status):
                             latest_status = status
                             step.update_status(latest_status)
+                        case TaskListUpdate(tasks=tasks):
+                            # 更新任务列表并显示
+                            task_panel.update_tasks(tasks)
+                            console.print(task_panel.render())
+                        case TaskStatusUpdate(task_id=tid, status=status, message=msg_text):
+                            # 更新单个任务状态并重新显示
+                            task_panel.update_task_status(tid, status, msg_text)
+                            console.print(task_panel.render())
                         case _:
                             break  # break the step loop
                     msg = await wire.receive()
