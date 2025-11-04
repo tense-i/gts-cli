@@ -39,6 +39,15 @@ def extract_subtitle(lexer: streamingjson.Lexer, tool_name: str) -> str | None:
                     subtitle += f" [{todo['status']}]"
                 subtitle += "\n"
             return "\n" + subtitle.strip()
+        case "UpdateTaskStatus":
+            if not isinstance(curr_args, dict):
+                return None
+            task_id = curr_args.get("task_id", "")
+            status = curr_args.get("status", "")
+            subtitle = f"{task_id} → {status}"
+            if curr_args.get("message"):
+                subtitle += f": {curr_args['message']}"
+            return subtitle
         case "Bash":
             if not isinstance(curr_args, dict) or not curr_args.get("command"):
                 return None

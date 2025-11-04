@@ -162,6 +162,19 @@ class StepLiveView:
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
+        # 如果退出时还有think内容在buffer中，用Panel包裹显示
+        if self._line_buffer and self._last_text_mode == "think":
+            self._push_out(
+                Panel(
+                    self._line_buffer,
+                    border_style="dim cyan",
+                    box=box.ROUNDED,
+                    padding=(1, 2),
+                    title="💭 Thinking",
+                    title_align="left",
+                )
+            )
+            self._line_buffer.plain = ""
         self._live.__exit__(exc_type, exc_value, traceback)
 
     def _compose(self) -> RenderableType:
@@ -195,7 +208,20 @@ class StepLiveView:
             return
         if self._last_text_mode != mode:
             if self._line_buffer:
-                self._push_out(self._line_buffer)
+                # 如果从think模式切换，用Panel包裹剩余内容
+                if self._last_text_mode == "think":
+                    self._push_out(
+                        Panel(
+                            self._line_buffer,
+                            border_style="dim cyan",
+                            box=box.ROUNDED,
+                            padding=(1, 2),
+                            title="💭 Thinking",
+                            title_align="left",
+                        )
+                    )
+                else:
+                    self._push_out(self._line_buffer)
                 self._push_out("")  # Add extra line between different modes
                 self._line_buffer.plain = ""
             self._last_text_mode = mode
@@ -203,11 +229,22 @@ class StepLiveView:
                 case "text":
                     self._line_buffer.style = ""
                 case "think":
-                    self._line_buffer.style = "grey50 italic"
+                    # 显示thinking开始标记
+                    self._push_out(Panel(
+                        Text("💭 Thinking...", style="dim cyan"),
+                        border_style="dim cyan",
+                        box=box.SIMPLE,
+                        padding=(0, 1),
+                    ))
+                    self._line_buffer.style = "dim cyan italic"
         lines = text.split("\n")
         prev_is_empty = not self._line_buffer
         for line in lines[:-1]:
-            self._push_out(self._line_buffer + line)
+            if self._last_text_mode == "think":
+                # think模式：实时显示内容，保持灰色斜体样式
+                self._push_out(Text(line, style="dim cyan italic"))
+            else:
+                self._push_out(self._line_buffer + line)
             self._line_buffer.plain = ""
         self._line_buffer.append(lines[-1])
         if (prev_is_empty and self._line_buffer) or (not prev_is_empty and not self._line_buffer):
@@ -337,8 +374,20 @@ class StepLiveViewWithMarkdown(StepLiveView):
             if self._flush_markdown():
                 self._push_out("")  # Add extra line between different modes
             self._last_text_mode = mode
+            if mode == "think":
+                # 显示thinking开始标记
+                self._push_out(Panel(
+                    Text("💭 Thinking...", style="dim cyan"),
+                    border_style="dim cyan",
+                    box=box.SIMPLE,
+                    padding=(0, 1),
+                ))
         if not self._pending_markdown_parts:
-            self._show_thinking_status()
+            if mode == "think":
+                # think模式下不显示thinking spinner，因为已经有了Panel
+                pass
+            else:
+                self._show_thinking_status()
         self._pending_markdown_parts.append(text)
 
     def append_tool_call(self, tool_call: ToolCall):
@@ -364,13 +413,30 @@ class StepLiveViewWithMarkdown(StepLiveView):
         markdown_text = "".join(self._pending_markdown_parts)
         self._pending_markdown_parts.clear()
         if markdown_text.strip():
-            self._push_out(
-                _LeftAlignedMarkdown(
-                    markdown_text,
-                    justify="left",
-                    style="grey50 italic" if self._last_text_mode == "think" else "none",
+            if self._last_text_mode == "think":
+                # think模式：使用Panel包裹，更明显
+                self._push_out(
+                    Panel(
+                        _LeftAlignedMarkdown(
+                            markdown_text,
+                            justify="left",
+                            style="dim cyan",
+                        ),
+                        border_style="dim cyan",
+                        box=box.ROUNDED,
+                        padding=(1, 2),
+                        title="💭 Thinking",
+                        title_align="left",
+                    )
                 )
-            )
+            else:
+                self._push_out(
+                    _LeftAlignedMarkdown(
+                        markdown_text,
+                        justify="left",
+                        style="none",
+                    )
+                )
             return True
         return False
 

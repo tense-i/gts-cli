@@ -29,9 +29,18 @@ async def load_agent(
     runtime: Runtime,
     *,
     mcp_configs: list[dict[str, Any]],
+    allowed_tools: set[str] | None = None,
+    is_planner_mode: bool = False,
 ) -> Agent:
     """
     Load agent from specification file.
+
+    Args:
+        agent_file: Path to agent specification file
+        runtime: Runtime environment
+        mcp_configs: MCP tool configurations
+        allowed_tools: Set of allowed tool names. None means all tools allowed.
+                      Empty set means no tools allowed.
 
     Raises:
         FileNotFoundError: If the agent spec file does not exist.
@@ -59,6 +68,28 @@ async def load_agent(
     if agent_spec.exclude_tools:
         logger.debug("Excluding tools: {tools}", tools=agent_spec.exclude_tools)
         tools = [tool for tool in tools if tool not in agent_spec.exclude_tools]
+    
+    # 根据allowed_tools过滤
+    if allowed_tools is not None:
+        if len(allowed_tools) == 0:
+            # 空集合表示不允许任何工具（ASK模式）
+            logger.info("No tools allowed (Ask mode)")
+            tools = []
+            # 在ASK模式下，明确告诉LLM不能使用工具
+            system_prompt += "\n\nIMPORTANT: You are in ASK mode. You CANNOT use any tools or functions. You can only have conversations with the user through text responses. Do NOT attempt to call any tools, functions, or APIs. If the user asks you to do something that requires tools, politely explain that you cannot perform actions in this mode."
+        else:
+            # 只保留允许的工具
+            logger.info("Filtering tools to allowed list: {allowed}", allowed=allowed_tools)
+            tools = [tool for tool in tools if tool in allowed_tools]
+    else:
+        # allowed_tools为None表示允许所有工具
+        logger.info("All tools allowed")
+    
+    # 在PLANNER模式下，强调必须先调用SetTodoList
+    if is_planner_mode:
+        logger.info("Planner mode: must use SetTodoList first")
+        system_prompt += "\n\nIMPORTANT: You are in PLANNER mode. You MUST use the SetTodoList tool FIRST to create a task breakdown before using any other tools. The workflow is:\n1. First, analyze the user's request and create a task list using SetTodoList\n2. Then, you can use other tools to execute the tasks\n3. Use UpdateTaskStatus to track task progress\n\nDo NOT start using other tools (like WriteFile, Bash, etc.) until you have created the task list with SetTodoList."
+    
     toolset = CustomToolset()
     bad_tools = _load_tools(toolset, tools, tool_deps)
     if bad_tools:

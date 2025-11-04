@@ -1,9 +1,10 @@
+import json
 from pathlib import Path
-from typing import override
+from typing import Any, override
 
 import aiofiles
 from kosong.tooling import CallableTool2, ToolError, ToolOk, ToolReturnType
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from kimi_cli.soul.approval import Approval
 from kimi_cli.soul.runtime import BuiltinSystemPromptArgs
@@ -25,6 +26,27 @@ class Params(BaseModel):
             "You can provide a single edit or a list of edits here."
         )
     )
+
+    @field_validator("edit", mode="before")
+    @classmethod
+    def parse_edit_if_string(cls, v: Any) -> Any:
+        """
+        Handle case where LLM over-serializes the edit parameter as a JSON string.
+        
+        If edit is a string like '[{"old": "...", "new": "..."}]', parse it.
+        Otherwise, return as-is for normal Pydantic validation.
+        """
+        if isinstance(v, str):
+            try:
+                parsed = json.loads(v)
+                # Validate it's the expected structure
+                if isinstance(parsed, dict):
+                    return Edit(**parsed)
+                elif isinstance(parsed, list):
+                    return [Edit(**item) for item in parsed]
+            except (json.JSONDecodeError, TypeError, ValueError):
+                pass  # Let Pydantic's normal validation handle it
+        return v
 
 
 class StrReplaceFile(CallableTool2[Params]):

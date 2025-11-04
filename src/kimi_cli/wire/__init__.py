@@ -3,7 +3,23 @@ import asyncio
 from kosong.base.message import ContentPart, ToolCallPart
 
 from kimi_cli.utils.logging import logger
-from kimi_cli.wire.message import WireMessage
+from kimi_cli.wire.message import (
+    Task,
+    TaskListUpdate,
+    TaskStatus,
+    TaskStatusUpdate,
+    WireMessage,
+)
+
+__all__ = [
+    "Wire",
+    "WireUISide",
+    "WireSoulSide",
+    "Task",
+    "TaskListUpdate",
+    "TaskStatus",
+    "TaskStatusUpdate",
+]
 
 
 class Wire:

@@ -88,4 +88,38 @@ class ApprovalRequest:
         return self._future.done()
 
 
-type WireMessage = Event | ApprovalRequest
+class TaskStatus(Enum):
+    """任务状态枚举"""
+
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class Task(NamedTuple):
+    """任务数据结构"""
+
+    id: str
+    title: str
+    description: str
+    status: TaskStatus
+    parent_id: str | None = None  # 支持子任务
+
+
+class TaskListUpdate(NamedTuple):
+    """任务列表更新事件"""
+
+    tasks: list[Task]
+
+
+class TaskStatusUpdate(NamedTuple):
+    """单个任务状态更新事件"""
+
+    task_id: str
+    status: TaskStatus
+    message: str = ""  # 可选的状态消息
+
+
+type WireMessage = Event | ApprovalRequest | TaskListUpdate | TaskStatusUpdate

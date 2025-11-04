@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Awaitable, Coroutine
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from kosong.base.message import ContentPart
@@ -29,11 +30,59 @@ class ShellApp:
         soul: Soul,
         welcome_info: list["WelcomeInfoItem"] | None = None,
         markdown: bool = True,
+        session_id: str | None = None,
+        sessions_dir: Path | None = None,
+        runtime: Any = None,  # Runtime object for reloading agent
+        agent_file: Path | None = None,  # Agent file path for reloading
+        mcp_configs: list[dict[str, Any]] | None = None,  # MCP configs for reloading
     ):
+        from kimi_cli.session_mode import SessionMode, SessionModeManager
+
         self.soul = soul
         self._welcome_info = list(welcome_info or [])
         self._background_tasks: set[asyncio.Task[Any]] = set()
         self._markdown = markdown
+        self._session_id = session_id
+        self._sessions_dir = sessions_dir
+        self._mode_manager = SessionModeManager(initial_mode=SessionMode.ASK)  # 默认ask模式
+        self._task_session = None  # 任务会话，稍后初始化
+        self._runtime = runtime  # 保存runtime用于重新加载agent
+        self._agent_file = agent_file
+        self._mcp_configs = mcp_configs or []
+
+    async def _reload_agent_for_mode(self) -> None:
+        """根据当前模式重新加载agent"""
+        if not isinstance(self.soul, KimiSoul) or not self._runtime or not self._agent_file:
+            logger.warning("Cannot reload agent: missing runtime or agent_file")
+            return
+
+        from kimi_cli.soul.agent import load_agent
+
+        allowed_tools = self._mode_manager.get_allowed_tools()
+        logger.info(
+            "Reloading agent for mode {mode}, allowed_tools: {tools}",
+            mode=self._mode_manager.mode.value,
+            tools=allowed_tools,
+        )
+
+        try:
+            new_agent = await load_agent(
+                self._agent_file,
+                self._runtime,
+                mcp_configs=self._mcp_configs,
+                allowed_tools=allowed_tools,
+                is_planner_mode=self._mode_manager.is_planner_mode(),
+            )
+            # 更新soul的agent
+            self.soul = KimiSoul(
+                new_agent,
+                self._runtime,
+                context=self.soul.context,
+            )
+            logger.info("Agent reloaded successfully")
+        except Exception as e:
+            logger.error("Failed to reload agent: {error}", error=e)
+            raise
 
     async def run(self, command: str | None = None) -> bool:
         if command is not None:
@@ -169,6 +218,18 @@ class ShellApp:
         remove_sigint = install_sigint_handler(loop, _handler)
 
         try:
+            # 初始化任务会话（如果还没有初始化）
+            if self._task_session is None and self._session_id and self._sessions_dir:
+                from kimi_cli.task_session import TaskSession
+                
+                sessions_dir_path = (
+                    self._sessions_dir
+                    if isinstance(self._sessions_dir, Path)
+                    else Path(self._sessions_dir)
+                )
+                self._task_session = TaskSession(self._session_id, sessions_dir_path)
+                await self._task_session.load()
+            
             # Use lambda to pass cancel_event via closure
             await run_soul(
                 self.soul,
@@ -178,6 +239,8 @@ class ShellApp:
                     initial_status=self.soul.status,
                     cancel_event=cancel_event,
                     markdown=self._markdown,
+                    session_id=self._session_id,
+                    sessions_dir=self._sessions_dir,
                 ),
                 cancel_event,
             )
