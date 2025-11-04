@@ -83,7 +83,7 @@ class KimiCLI:
 
         if agent_file is None:
             agent_file = DEFAULT_AGENT_FILE
-        agent = await load_agent(agent_file, runtime, mcp_configs=mcp_configs or [])
+        agent = await load_agent(agent_file, runtime, mcp_configs=mcp_configs or [], is_planner_mode=False)
 
         context = Context(session.history_file)
         await context.restore()

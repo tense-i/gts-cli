@@ -30,6 +30,7 @@ async def load_agent(
     *,
     mcp_configs: list[dict[str, Any]],
     allowed_tools: set[str] | None = None,
+    is_planner_mode: bool = False,
 ) -> Agent:
     """
     Load agent from specification file.
@@ -80,9 +81,14 @@ async def load_agent(
             # 只保留允许的工具
             logger.info("Filtering tools to allowed list: {allowed}", allowed=allowed_tools)
             tools = [tool for tool in tools if tool in allowed_tools]
-            # 在PLANNER模式下，强调只能使用任务相关工具
-            if allowed_tools == {"SetTodoList", "UpdateTaskStatus"}:
-                system_prompt += "\n\nIMPORTANT: You are in PLANNER mode. You can ONLY use SetTodoList and UpdateTaskStatus tools. You must use SetTodoList to create a task breakdown before doing anything else. Do NOT use any other tools."
+    else:
+        # allowed_tools为None表示允许所有工具
+        logger.info("All tools allowed")
+    
+    # 在PLANNER模式下，强调必须先调用SetTodoList
+    if is_planner_mode:
+        logger.info("Planner mode: must use SetTodoList first")
+        system_prompt += "\n\nIMPORTANT: You are in PLANNER mode. You MUST use the SetTodoList tool FIRST to create a task breakdown before using any other tools. The workflow is:\n1. First, analyze the user's request and create a task list using SetTodoList\n2. Then, you can use other tools to execute the tasks\n3. Use UpdateTaskStatus to track task progress\n\nDo NOT start using other tools (like WriteFile, Bash, etc.) until you have created the task list with SetTodoList."
     
     toolset = CustomToolset()
     bad_tools = _load_tools(toolset, tools, tool_deps)

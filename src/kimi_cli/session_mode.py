@@ -56,7 +56,7 @@ class SessionModeManager:
         if self._mode == SessionMode.ASK:
             return set()  # 不允许任何工具
         elif self._mode == SessionMode.PLANNER:
-            return {"SetTodoList", "UpdateTaskStatus"}  # 只允许任务相关工具
+            return None  # 允许所有工具，但必须首先调用SetTodoList
         else:  # AGENT
             return None  # 允许所有工具
 
@@ -65,7 +65,7 @@ class SessionModeManager:
         descriptions = {
             SessionMode.ASK: "💬 Ask Mode (no tools, conversation only)",
             SessionMode.AGENT: "🤖 Agent Mode (full tools available)",
-            SessionMode.PLANNER: "📋 Planner Mode (task planning with SetTodoList)",
+            SessionMode.PLANNER: "📋 Planner Mode (must use SetTodoList first, then all tools)",
         }
         return descriptions[self._mode]
 

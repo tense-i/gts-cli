@@ -376,10 +376,10 @@ async def planner(app: "ShellApp", args: list[str]):
     console.print("[green]✓[/green] Switched to Planner mode")
     console.print(f"[dim]{app._mode_manager.get_mode_description()}[/dim]")
     console.print(
-        "[dim]In this mode, you can only use SetTodoList and UpdateTaskStatus tools.[/dim]"
+        "[dim]In this mode, you must use SetTodoList first to create a task breakdown.[/dim]"
     )
     console.print(
-        "[dim]Please use SetTodoList to create a task breakdown first.[/dim]"
+        "[dim]After creating tasks, you can use all other tools to execute them.[/dim]"
     )
 
 

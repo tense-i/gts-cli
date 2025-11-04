@@ -71,6 +71,7 @@ class ShellApp:
                 self._runtime,
                 mcp_configs=self._mcp_configs,
                 allowed_tools=allowed_tools,
+                is_planner_mode=self._mode_manager.is_planner_mode(),
             )
             # 更新soul的agent
             self.soul = KimiSoul(
