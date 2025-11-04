@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Awaitable, Coroutine
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from kosong.base.message import ContentPart
@@ -29,11 +30,15 @@ class ShellApp:
         soul: Soul,
         welcome_info: list["WelcomeInfoItem"] | None = None,
         markdown: bool = True,
+        session_id: str | None = None,
+        sessions_dir: Path | None = None,
     ):
         self.soul = soul
         self._welcome_info = list(welcome_info or [])
         self._background_tasks: set[asyncio.Task[Any]] = set()
         self._markdown = markdown
+        self._session_id = session_id
+        self._sessions_dir = sessions_dir
 
     async def run(self, command: str | None = None) -> bool:
         if command is not None:
@@ -178,6 +183,8 @@ class ShellApp:
                     initial_status=self.soul.status,
                     cancel_event=cancel_event,
                     markdown=self._markdown,
+                    session_id=self._session_id,
+                    sessions_dir=self._sessions_dir,
                 ),
                 cancel_event,
             )

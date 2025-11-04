@@ -167,7 +167,24 @@ class KimiCLI:
                 )
             )
         with self._app_env():
-            app = ShellApp(self._soul, welcome_info=welcome_info, markdown=markdown)
+            # 获取session信息用于任务持久化
+            from kimi_cli.metadata import load_metadata
+            
+            session_id = self._runtime.session.id
+            metadata = load_metadata()
+            work_dir_meta = next(
+                (wd for wd in metadata.work_dirs if wd.path == str(self._runtime.session.work_dir)),
+                None,
+            )
+            sessions_dir = work_dir_meta.sessions_dir if work_dir_meta else None
+            
+            app = ShellApp(
+                self._soul,
+                welcome_info=welcome_info,
+                markdown=markdown,
+                session_id=session_id,
+                sessions_dir=sessions_dir,
+            )
             return await app.run(command)
 
     async def run_print_mode(
