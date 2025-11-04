@@ -3,6 +3,7 @@
 from rich.panel import Panel
 from rich.table import Table
 
+from kimi_cli.utils.logging import logger
 from kimi_cli.wire.message import Task, TaskStatus
 
 
@@ -27,10 +28,12 @@ class TaskPanel:
                 status=status,
                 parent_id=old_task.parent_id,
             )
+            logger.debug(f"Updated task {task_id} to status {status.value}")
         else:
-            # 如果task_id不存在，尝试记录警告（但不中断流程）
-            # 可能是LLM使用了错误的ID
-            pass
+            # 如果task_id不存在，记录警告
+            logger.warning(
+                f"Task {task_id} not found in panel. Available tasks: {list(self.tasks.keys())}"
+            )
 
     def render(self) -> Panel:
         """渲染任务面板"""

@@ -11,6 +11,7 @@ from kimi_cli.ui.shell.console import console
 from kimi_cli.ui.shell.keyboard import listen_for_keyboard
 from kimi_cli.ui.shell.liveview import StepLiveView, StepLiveViewWithMarkdown
 from kimi_cli.ui.shell.taskpanel import TaskPanel
+from kimi_cli.utils.logging import logger
 from kimi_cli.wire import WireUISide
 from kimi_cli.wire.message import (
     ApprovalRequest,
@@ -126,6 +127,7 @@ async def visualize(
                             if task_session:
                                 task_session.update_tasks(tasks)
                                 await task_session.save()
+                                logger.debug(f"Saved {len(tasks)} tasks to session")
                         case TaskStatusUpdate(task_id=tid, status=status, message=msg_text):
                             # 更新单个任务状态并重新显示
                             task_panel.update_task_status(tid, status, msg_text)
