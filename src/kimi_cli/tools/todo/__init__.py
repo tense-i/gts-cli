@@ -18,6 +18,10 @@ class Todo(BaseModel):
     status: Literal["pending", "in_progress", "completed"] = Field(
         description="The status of the todo: pending (not started), in_progress (currently working), completed (finished)"
     )
+    id: str | None = Field(
+        default=None,
+        description="Optional task ID. If provided, will be used as the task ID. If not provided, a UUID will be generated automatically."
+    )
 
 
 class Params(BaseModel):
@@ -42,8 +46,14 @@ class SetTodoList(CallableTool2[Params]):
         # 生成任务列表
         tasks = []
         for todo in params.todos:
+            # 如果LLM提供了id，使用它；否则生成UUID
+            if todo.id:
+                task_id = todo.id if todo.id.startswith("task_") else f"task_{todo.id}"
+            else:
+                task_id = f"task_{uuid.uuid4().hex[:8]}"
+            
             task = Task(
-                id=f"task_{uuid.uuid4().hex[:8]}",
+                id=task_id,
                 title=todo.title,
                 description="",  # 当前版本没有description字段
                 status=status_mapping[todo.status],

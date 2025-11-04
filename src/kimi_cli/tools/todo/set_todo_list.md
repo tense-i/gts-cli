@@ -4,7 +4,9 @@ Todo list is a simple yet powerful tool to help you get things done. You typical
 
 This is the only todo list tool available to you. That said, each time you want to operate on the todo list, you need to update the whole. Make sure to maintain the todo items and their statuses properly.
 
-Once you finished a subtask/milestone, remember to update the todo list to reflect the progress. Also, you can give yourself a self-encouragement to keep you motivated.
+**IMPORTANT:** You can provide custom task IDs using the `id` field (e.g., "task_analyze", "task_implement"). If you provide IDs, they will be used directly. If you don't provide IDs, random UUIDs will be generated. Providing meaningful IDs makes it easier to update task status later using UpdateTaskStatus.
+
+Once you finished a subtask/milestone, use the UpdateTaskStatus tool with the exact task ID to update its status. Also, you can give yourself a self-encouragement to keep you motivated.
 
 Abusing this tool to track too small steps will just waste your time and make your context messy. For example, here are some cases you should not use this tool:
 
