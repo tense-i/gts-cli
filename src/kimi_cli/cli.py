@@ -143,6 +143,18 @@ OutputFormat = Literal["text", "stream-json"]
     default=True,
     help="Enable/disable markdown rendering in shell UI. Default: yes.",
 )
+@click.option(
+    "--config-file",
+    type=click.Path(exists=True, file_okay=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="Path to configuration file. Default: ~/.kimi/config.json",
+)
+@click.option(
+    "--log-dir",
+    type=click.Path(exists=False, file_okay=False, dir_okay=True, path_type=Path),
+    default=None,
+    help="Directory for log files. Default: ~/.kimi/logs or current directory if --log-dir is specified.",
+)
 def kimi(
     verbose: bool,
     debug: bool,
@@ -158,6 +170,8 @@ def kimi(
     mcp_config: list[str],
     yolo: bool,
     markdown: bool,
+    config_file: Path | None,
+    log_dir: Path | None,
 ):
     """Kimi, your next CLI agent."""
     from kimi_cli.app import KimiCLI
@@ -165,19 +179,39 @@ def kimi(
     from kimi_cli.share import get_share_dir
     from kimi_cli.utils.logging import logger
 
+    
     def _noop_echo(*args: Any, **kwargs: Any):
         pass
 
     echo: Callable[..., None] = click.echo if verbose else _noop_echo
 
+    # Determine log directory
+    if log_dir is not None:
+        log_file = log_dir / "kimi.log"
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        log_file = get_share_dir() / "logs" / "kimi.log"
+    
     logger.add(
-        get_share_dir() / "logs" / "kimi.log",
+        log_file,
         level="DEBUG" if debug else "INFO",
         rotation="06:00",
         retention="10 days",
     )
 
     work_dir = work_dir.absolute()
+    logger.debug("continue_: {continue_}", continue_=continue_)
+    logger.debug("work_dir: {work_dir}", work_dir=work_dir)
+    logger.debug("command: {command}", command=command)
+    logger.debug("ui: {ui}", ui=ui)
+    logger.debug("input_format: {input_format}", input_format=input_format)
+    logger.debug("output_format: {output_format}", output_format=output_format)
+    logger.debug("mcp_config_file: {mcp_config_file}", mcp_config_file=mcp_config_file)
+    logger.debug("mcp_config: {mcp_config}", mcp_config=mcp_config)
+    logger.debug("yolo: {yolo}", yolo=yolo)
+    logger.debug("markdown: {markdown}", markdown=markdown)
+    logger.debug("config_file: {config_file}", config_file=config_file)
+    logger.debug("log_dir: {log_dir}", log_dir=log_dir)
     if continue_:
         session = Session.continue_(work_dir)
         if session is None:
@@ -222,6 +256,7 @@ def kimi(
             yolo=yolo or (ui == "print"),  # print mode implies yolo
             stream=ui != "print",  # use non-streaming mode only for print UI
             mcp_configs=mcp_configs,
+            config_file=config_file,
             model_name=model_name,
             agent_file=agent_file,
         )
