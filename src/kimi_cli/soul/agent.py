@@ -71,13 +71,18 @@ async def load_agent(
     # 根据allowed_tools过滤
     if allowed_tools is not None:
         if len(allowed_tools) == 0:
-            # 空集合表示不允许任何工具
+            # 空集合表示不允许任何工具（ASK模式）
             logger.info("No tools allowed (Ask mode)")
             tools = []
+            # 在ASK模式下，明确告诉LLM不能使用工具
+            system_prompt += "\n\nIMPORTANT: You are in ASK mode. You CANNOT use any tools or functions. You can only have conversations with the user through text responses. Do NOT attempt to call any tools, functions, or APIs. If the user asks you to do something that requires tools, politely explain that you cannot perform actions in this mode."
         else:
             # 只保留允许的工具
             logger.info("Filtering tools to allowed list: {allowed}", allowed=allowed_tools)
             tools = [tool for tool in tools if tool in allowed_tools]
+            # 在PLANNER模式下，强调只能使用任务相关工具
+            if allowed_tools == {"SetTodoList", "UpdateTaskStatus"}:
+                system_prompt += "\n\nIMPORTANT: You are in PLANNER mode. You can ONLY use SetTodoList and UpdateTaskStatus tools. You must use SetTodoList to create a task breakdown before doing anything else. Do NOT use any other tools."
     
     toolset = CustomToolset()
     bad_tools = _load_tools(toolset, tools, tool_deps)
