@@ -29,9 +29,17 @@ async def load_agent(
     runtime: Runtime,
     *,
     mcp_configs: list[dict[str, Any]],
+    allowed_tools: set[str] | None = None,
 ) -> Agent:
     """
     Load agent from specification file.
+
+    Args:
+        agent_file: Path to agent specification file
+        runtime: Runtime environment
+        mcp_configs: MCP tool configurations
+        allowed_tools: Set of allowed tool names. None means all tools allowed.
+                      Empty set means no tools allowed.
 
     Raises:
         FileNotFoundError: If the agent spec file does not exist.
@@ -59,6 +67,18 @@ async def load_agent(
     if agent_spec.exclude_tools:
         logger.debug("Excluding tools: {tools}", tools=agent_spec.exclude_tools)
         tools = [tool for tool in tools if tool not in agent_spec.exclude_tools]
+    
+    # 根据allowed_tools过滤
+    if allowed_tools is not None:
+        if len(allowed_tools) == 0:
+            # 空集合表示不允许任何工具
+            logger.info("No tools allowed (Ask mode)")
+            tools = []
+        else:
+            # 只保留允许的工具
+            logger.info("Filtering tools to allowed list: {allowed}", allowed=allowed_tools)
+            tools = [tool for tool in tools if tool in allowed_tools]
+    
     toolset = CustomToolset()
     bad_tools = _load_tools(toolset, tools, tool_deps)
     if bad_tools:

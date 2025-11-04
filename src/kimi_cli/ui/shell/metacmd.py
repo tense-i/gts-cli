@@ -255,6 +255,134 @@ async def compact(app: "ShellApp", args: list[str]):
     console.print("[green]✓[/green] Context has been compacted.")
 
 
+@meta_command
+async def tasks(app: "ShellApp", args: list[str]):
+    """Show current task list"""
+    from kimi_cli.task_session import TaskSession
+    from kimi_cli.ui.shell.taskpanel import TaskPanel
+
+    # 如果task_session未初始化，尝试加载
+    if app._task_session is None and app._session_id and app._sessions_dir:
+        sessions_dir_path = (
+            app._sessions_dir
+            if isinstance(app._sessions_dir, Path)
+            else Path(app._sessions_dir)
+        )
+        app._task_session = TaskSession(app._session_id, sessions_dir_path)
+        await app._task_session.load()
+
+    if app._task_session is None or not app._task_session.tasks:
+        console.print("[yellow]No tasks available[/yellow]")
+        console.print("[dim]Use /planner mode and SetTodoList tool to create tasks.[/dim]")
+        return
+
+    task_panel = TaskPanel()
+    task_panel.update_tasks(list(app._task_session.tasks.values()))
+    console.print(task_panel.render())
+
+
+@meta_command
+async def skip(app: "ShellApp", args: list[str]):
+    """Skip/cancel a task by ID"""
+    from kimi_cli.task_session import TaskSession
+    from kimi_cli.wire.message import TaskStatus
+
+    # 如果task_session未初始化，尝试加载
+    if app._task_session is None and app._session_id and app._sessions_dir:
+        sessions_dir_path = (
+            app._sessions_dir
+            if isinstance(app._sessions_dir, Path)
+            else Path(app._sessions_dir)
+        )
+        app._task_session = TaskSession(app._session_id, sessions_dir_path)
+        await app._task_session.load()
+
+    if app._task_session is None or not app._task_session.tasks:
+        console.print("[yellow]No tasks available[/yellow]")
+        return
+
+    if len(args) < 1:
+        console.print("[red]Usage: /skip <task_id>[/red]")
+        console.print("Use /tasks to see available task IDs")
+        return
+
+    task_id = args[0]
+    if task_id not in app._task_session.tasks:
+        console.print(f"[red]Task {task_id} not found[/red]")
+        return
+
+    # 更新任务状态
+    app._task_session.update_task_status(task_id, TaskStatus.CANCELLED, "Skipped by user")
+    await app._task_session.save()
+
+    console.print(f"[green]✓[/green] Task {task_id} cancelled")
+
+
+@meta_command
+async def ask(app: "ShellApp", args: list[str]):
+    """Switch to Ask mode (conversation only, no tools)"""
+    from kimi_cli.session_mode import SessionMode
+
+    if not hasattr(app, "_mode_manager"):
+        console.print("[red]Mode management not available[/red]")
+        return
+
+    app._mode_manager.set_mode(SessionMode.ASK)
+    
+    # 重新加载agent以应用工具限制
+    with console.status("[cyan]Reloading agent...[/cyan]"):
+        await app._reload_agent_for_mode()
+    
+    console.print("[green]✓[/green] Switched to Ask mode")
+    console.print(f"[dim]{app._mode_manager.get_mode_description()}[/dim]")
+    console.print("[dim]You can now have conversations without any tools.[/dim]")
+
+
+@meta_command
+async def agent(app: "ShellApp", args: list[str]):
+    """Switch to Agent mode (full tools available)"""
+    from kimi_cli.session_mode import SessionMode
+
+    if not hasattr(app, "_mode_manager"):
+        console.print("[red]Mode management not available[/red]")
+        return
+
+    app._mode_manager.set_mode(SessionMode.AGENT)
+    
+    # 重新加载agent以应用工具限制
+    with console.status("[cyan]Reloading agent...[/cyan]"):
+        await app._reload_agent_for_mode()
+    
+    console.print("[green]✓[/green] Switched to Agent mode")
+    console.print(f"[dim]{app._mode_manager.get_mode_description()}[/dim]")
+    console.print("[dim]All tools are now available.[/dim]")
+
+
+@meta_command
+async def planner(app: "ShellApp", args: list[str]):
+    """Switch to Planner mode (task planning with SetTodoList)"""
+    from kimi_cli.session_mode import SessionMode
+
+    if not hasattr(app, "_mode_manager"):
+        console.print("[red]Mode management not available[/red]")
+        return
+
+    app._mode_manager.set_mode(SessionMode.PLANNER)
+    
+    # 重新加载agent以应用工具限制
+    with console.status("[cyan]Reloading agent...[/cyan]"):
+        await app._reload_agent_for_mode()
+    
+    console.print("[green]✓[/green] Switched to Planner mode")
+    console.print(f"[dim]{app._mode_manager.get_mode_description()}[/dim]")
+    console.print(
+        "[dim]In this mode, you can only use SetTodoList and UpdateTaskStatus tools.[/dim]"
+    )
+    console.print(
+        "[dim]Please use SetTodoList to create a task breakdown first.[/dim]"
+    )
+
+
 from . import (  # noqa: E402
     debug,  # noqa: F401
     setup,  # noqa: F401

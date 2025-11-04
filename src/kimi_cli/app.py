@@ -93,17 +93,24 @@ class KimiCLI:
             runtime,
             context=context,
         )
-        return KimiCLI(soul, runtime, env_overrides)
+        
+        # 保存agent_file用于模式切换时重新加载
+        final_agent_file = agent_file if agent_file else DEFAULT_AGENT_FILE
+        return KimiCLI(soul, runtime, env_overrides, final_agent_file, mcp_configs or [])
 
     def __init__(
         self,
         _soul: KimiSoul,
         _runtime: Runtime,
         _env_overrides: dict[str, str],
+        _agent_file: Path,
+        _mcp_configs: list[dict[str, Any]],
     ) -> None:
         self._soul = _soul
         self._runtime = _runtime
         self._env_overrides = _env_overrides
+        self._agent_file = _agent_file
+        self._mcp_configs = _mcp_configs
 
     @property
     def soul(self) -> KimiSoul:
@@ -169,6 +176,7 @@ class KimiCLI:
         with self._app_env():
             # 获取session信息用于任务持久化
             from kimi_cli.metadata import load_metadata
+            from kimi_cli.session_mode import SessionMode
             
             session_id = self._runtime.session.id
             metadata = load_metadata()
@@ -178,13 +186,29 @@ class KimiCLI:
             )
             sessions_dir = work_dir_meta.sessions_dir if work_dir_meta else None
             
+            # 添加当前模式到欢迎信息（默认ASK模式）
+            welcome_info.append(
+                WelcomeInfoItem(
+                    name="Mode",
+                    value="Ask (use /agent or /planner to switch)",
+                    level=WelcomeInfoItem.Level.INFO,
+                )
+            )
+            
             app = ShellApp(
                 self._soul,
                 welcome_info=welcome_info,
                 markdown=markdown,
                 session_id=session_id,
                 sessions_dir=sessions_dir,
+                runtime=self._runtime,
+                agent_file=self._agent_file,
+                mcp_configs=self._mcp_configs,
             )
+            
+            # 初始化时根据默认模式（ASK）重新加载agent（无工具）
+            await app._reload_agent_for_mode()
+            
             return await app.run(command)
 
     async def run_print_mode(
