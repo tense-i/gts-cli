@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import kosong
 import tenacity
 from kosong import StepResult
-from kosong.base.message import ContentPart, ImageURLPart, Message
+from kosong.base.message import ContentPart, ImageURLPart, Message, TextPart
 from kosong.chat_provider import (
     APIConnectionError,
     APIStatusError,
@@ -43,6 +43,41 @@ from kimi_cli.wire.message import (
 RESERVED_TOKENS = 50_000
 
 
+def _normalize_message_for_openai(message: Message) -> Message:
+    """
+    Normalize message content to be compatible with OpenAI-compatible APIs.
+    Some APIs (like SiliconFlow) require content to be a string, not a list.
+    """
+    if isinstance(message.content, str):
+        return message
+    
+    # Convert ContentPart list to string
+    content_parts: list[str] = []
+    for part in message.content:
+        if isinstance(part, TextPart):
+            content_parts.append(part.text)
+        else:
+            # For non-text parts, use a placeholder or skip
+            content_parts.append(f"[{part.type}]")
+    
+    return Message(
+        role=message.role,
+        content="".join(content_parts),
+        tool_call_id=message.tool_call_id,
+        tool_calls=message.tool_calls,
+    )
+
+
+def _normalize_history(history: Sequence[Message], provider_type: str) -> list[Message]:
+    """
+    Normalize history messages for OpenAI-compatible providers.
+    """
+    if provider_type not in ("openai_legacy", "openai_responses"):
+        return list(history)
+    
+    return [_normalize_message_for_openai(msg) for msg in history]
+
+
 class KimiSoul(Soul):
     """The soul of Kimi CLI."""
 
@@ -68,9 +103,18 @@ class KimiSoul(Soul):
         self._context = context
         self._loop_control = runtime.config.loop_control
         self._compaction = SimpleCompaction()  # TODO: maybe configurable and composable
-        self._reserved_tokens = RESERVED_TOKENS
+        # Reserve tokens, but adjust for small models
         if self._runtime.llm is not None:
+            # For models with small context (< RESERVED_TOKENS), use 10% of context size
+            # For larger models, use the default RESERVED_TOKENS
+            if self._runtime.llm.max_context_size < RESERVED_TOKENS:
+                self._reserved_tokens = self._runtime.llm.max_context_size // 10
+            else:
+                self._reserved_tokens = RESERVED_TOKENS
+            # Ensure reserved tokens don't exceed context size
             assert self._reserved_tokens <= self._runtime.llm.max_context_size
+        else:
+            self._reserved_tokens = RESERVED_TOKENS
 
         for tool in agent.toolset.tools:
             if tool.name == SendDMail_NAME:
@@ -176,6 +220,15 @@ class KimiSoul(Soul):
         # already checked in `run`
         assert self._runtime.llm is not None
         chat_provider = self._runtime.llm.chat_provider
+        
+        # Get provider type for message normalization
+        provider_type = None
+        if self._runtime.config.default_model:
+            model_config = self._runtime.config.models.get(self._runtime.config.default_model)
+            if model_config:
+                provider_config = self._runtime.config.providers.get(model_config.provider)
+                if provider_config:
+                    provider_type = provider_config.type
 
         @tenacity.retry(
             retry=retry_if_exception(self._is_retryable_error),
@@ -185,12 +238,16 @@ class KimiSoul(Soul):
             reraise=True,
         )
         async def _kosong_step_with_retry() -> StepResult:
+            # Normalize history messages for OpenAI-compatible APIs
+            # FIXME: 修复非多模态模型不兼容问题
+            normalized_history = _normalize_history(self._context.history, provider_type or "")
+            
             # run an LLM step (may be interrupted)
             return await kosong.step(
                 chat_provider,
                 self._agent.system_prompt,
                 self._agent.toolset,
-                self._context.history,
+                normalized_history,
                 on_message_part=wire_send,
                 on_tool_result=wire_send,
             )
